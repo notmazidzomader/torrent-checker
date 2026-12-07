@@ -1,0 +1,1041 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torrent Checker</title>
+<style>
+:root {
+  --bg: #EEF1F4;
+  --panel: #FFFFFF;
+  --panel-2: #F6F8FA;
+  --ink: #1B2430;
+  --muted: #5E6B7A;
+  --faint: #8A96A3;
+  --line: #D5DBE2;
+  --line-2: #E6EAEF;
+  --cell-empty: #E1E6EC;
+  --alive: #17895B;
+  --probably: #2B8A86;
+  --risky: #B7791F;
+  --stuck: #C2551F;
+  --dead: #C23A30;
+  --unknown: #7A8594;
+  --error: #7B4BB7;
+  --focus: #2F6FE4;
+  --btn: #1B2430;
+  --btn-ink: #FFFFFF;
+  --shadow: 0 1px 0 rgba(27,36,48,.04), 0 8px 24px -16px rgba(27,36,48,.25);
+  --logo-tile: #1B2430;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14191F;
+    --panel: #1C232B;
+    --panel-2: #222A33;
+    --ink: #E6EAEF;
+    --muted: #9AA6B2;
+    --faint: #6F7B88;
+    --line: #2F3843;
+    --line-2: #283039;
+    --cell-empty: #2C353F;
+    --alive: #3CC48A;
+    --probably: #4FB3AE;
+    --risky: #E0A43A;
+    --stuck: #EE7C45;
+    --dead: #EF5F53;
+    --unknown: #8D99A6;
+    --error: #A77BE3;
+    --focus: #6EA2FF;
+    --btn: #E6EAEF;
+    --btn-ink: #14191F;
+    --shadow: 0 8px 24px -16px rgba(0,0,0,.6);
+    --logo-tile: #2A3440;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- shell ---------- */
+.app { display: flex; flex-direction: column; height: 100vh; }
+.top {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 24px 10px;
+}
+.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.brand h1 { font-size: 17px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+.brand .ver { color: var(--faint); font-size: 12px; }
+.logo { width: 26px; height: 26px; display: block; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 13px;
+  border: 1px solid var(--line); border-radius: 7px;
+  background: var(--panel); cursor: pointer; white-space: nowrap;
+}
+.btn:hover { border-color: var(--faint); }
+.btn.primary { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.12); }
+.btn.quiet { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.quiet:hover { color: var(--ink); background: var(--panel); border-color: var(--line); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn svg { width: 15px; height: 15px; flex: none; }
+
+.toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); user-select: none; }
+.toggle input { appearance: none; width: 30px; height: 18px; border-radius: 9px; background: var(--line); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+.toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.toggle input:checked { background: var(--ink); }
+.toggle input:checked::after { transform: translateX(12px); }
+.toggle:hover { color: var(--ink); }
+
+/* ---------- intake ---------- */
+.intake { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; padding: 6px 24px 16px; }
+.drop {
+  position: relative;
+  border: 1.5px dashed var(--line); border-radius: 12px;
+  background: var(--panel);
+  padding: 30px 30px 26px;
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 22px; align-items: center;
+}
+.drop .piece-art { grid-row: span 3; width: 92px; height: 92px; }
+.drop h2 { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: -.015em; line-height: 1.2; }
+.drop p { margin: 0; color: var(--muted); max-width: 46ch; }
+.drop .acts { display: flex; gap: 8px; margin-top: 10px; }
+.paste {
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px;
+  padding: 16px; display: flex; flex-direction: column; gap: 8px;
+}
+.paste label { font-weight: 600; }
+.paste textarea {
+  flex: 1; min-height: 92px; resize: none;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+  padding: 9px 11px; font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12.5px; line-height: 1.5;
+}
+.paste textarea::placeholder { color: var(--faint); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-size: 13px; }
+.paste .row { display: flex; align-items: center; gap: 10px; }
+.paste .hint { color: var(--faint); font-size: 12.5px; margin-right: auto; }
+
+/* compact intake once the list has torrents */
+body.has-rows .intake { grid-template-columns: 1fr 1fr; padding-bottom: 12px; }
+body.has-rows .drop { grid-template-columns: auto 1fr auto; padding: 10px 12px 10px 14px; gap: 0 14px; border-radius: 10px; }
+body.has-rows .drop .piece-art { grid-row: auto; width: 30px; height: 30px; }
+body.has-rows .drop h2 { font-size: 14px; font-weight: 600; letter-spacing: 0; }
+body.has-rows .drop p { display: none; }
+body.has-rows .drop .acts { margin: 0; }
+body.has-rows .paste { flex-direction: row; align-items: stretch; padding: 8px; border-radius: 10px; }
+body.has-rows .paste label, body.has-rows .paste .hint { display: none; }
+body.has-rows .paste textarea { min-height: 0; height: 34px; padding: 7px 10px; white-space: nowrap; overflow: hidden; }
+body.has-rows .paste .row { flex: none; }
+
+/* ---------- empty-state legend ---------- */
+.legend { padding: 8px 24px 24px; max-width: 980px; }
+body.has-rows .legend { display: none; }
+.legend h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 10px 0 10px; }
+.legend dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px 40px; }
+.legend dl > div { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: baseline; }
+.legend dt { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--c); }
+.legend .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.legend dd { margin: 0; color: var(--muted); }
+.legend p { color: var(--faint); margin: 18px 0 0; max-width: 72ch; }
+
+/* ---------- filters & toolbar ---------- */
+.bar2 { display: none; padding: 0 24px; }
+body.has-rows .bar2 { display: block; }
+.filters { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.filter {
+  appearance: none; border: 0; background: none; cursor: pointer;
+  padding: 8px 12px 9px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px;
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+}
+.filter:hover { color: var(--ink); }
+.filter[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.filter .n { font-size: 12px; color: var(--faint); font-weight: 500; }
+.filter.zero { opacity: .5; }
+.filter i { width: 8px; height: 8px; border-radius: 2px; background: currentColor; display: inline-block; }
+.filter[data-f="ALIVE"] i { background: var(--alive); }
+.filter[data-f="PROBABLY"] i { background: var(--probably); }
+.filter[data-f="RISKY"] i { background: var(--risky); }
+.filter[data-f="STUCK"] i { background: var(--stuck); }
+.filter[data-f="DEAD"] i { background: var(--dead); }
+.filter[data-f="UNKNOWN"] i { background: var(--unknown); }
+.filter[data-f="ERROR"] i { background: var(--error); }
+
+.toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
+.status-text { color: var(--muted); margin-right: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.meter { width: 120px; height: 4px; border-radius: 2px; background: var(--cell-empty); overflow: hidden; flex: none; }
+.meter b { display: block; height: 100%; background: var(--ink); width: 0; transition: width .3s; }
+.selbar { display: flex; align-items: center; gap: 8px; width: 100%; }
+.selbar .count { font-weight: 600; margin-right: auto; }
+.tools { display: flex; align-items: center; gap: 8px; width: 100%; }
+.dlg-msg { margin: 0; color: var(--muted); }
+.dlg-acts.wrap { flex-wrap: wrap; }
+.search {
+  height: 32px; width: 200px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel);
+}
+
+/* ---------- list ---------- */
+.listwrap { overflow: auto; padding: 0 24px 24px; display: none; flex: 1; min-height: 0; }
+body.has-rows .listwrap { display: block; }
+.table { background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); min-width: 860px; }
+.cols { display: grid; grid-template-columns: 128px minmax(220px, 1fr) 200px 76px 76px 88px; column-gap: 14px; align-items: center; }
+.thead { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; display: grid; grid-template-columns: 44px 1fr 36px; align-items: center; }
+.pick { display: grid; place-items: center; align-self: stretch; cursor: pointer; }
+.pick input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.thead button {
+  appearance: none; border: 0; background: none; cursor: pointer; text-align: left;
+  padding: 9px 0; color: var(--muted); font-size: 12.5px; font-weight: 600; display: flex; gap: 4px; align-items: center;
+}
+.thead button.num { justify-content: flex-end; }
+.thead button:hover, .thead button.on { color: var(--ink); }
+.thead button .arr { font-size: 10px; }
+
+.row { display: grid; grid-template-columns: 44px 1fr 36px; border-bottom: 1px solid var(--line-2); }
+.row.sel, .row.sel:hover { background: color-mix(in srgb, var(--focus) 9%, var(--panel)); }
+.row:last-child { border-bottom: 0; }
+.row > .main {
+  appearance: none; border: 0; background: none; text-align: left; cursor: pointer;
+  padding: 10px 0; width: 100%;
+}
+.row:hover { background: var(--panel-2); }
+.row.open { background: var(--panel-2); }
+.row .x {
+  appearance: none; border: 0; background: none; cursor: pointer; color: var(--faint); border-radius: 6px;
+  width: 28px; height: 28px; align-self: center; display: grid; place-items: center; opacity: 0;
+}
+.row:hover .x, .row .x:focus-visible { opacity: 1; }
+.row .x:hover { color: var(--dead); background: var(--panel); }
+
+.verdict { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.verdict .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.v-ALIVE { --c: var(--alive); }
+.v-PROBABLY { --c: var(--probably); }
+.v-RISKY { --c: var(--risky); }
+.v-STUCK { --c: var(--stuck); }
+.v-DEAD { --c: var(--dead); }
+.v-UNKNOWN { --c: var(--unknown); }
+.v-ERROR { --c: var(--error); }
+.v-queued, .v-checking { --c: var(--faint); }
+.verdict { color: var(--c); }
+.v-queued .verdict { font-weight: 500; }
+.v-checking .verdict { color: var(--ink); font-weight: 500; }
+.spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.name { min-width: 0; }
+.name .nm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.name b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sent { flex: none; font-size: 11.5px; font-weight: 600; color: var(--alive); border: 1px solid color-mix(in srgb, var(--alive) 45%, transparent); border-radius: 4px; padding: 0 6px; line-height: 17px; }
+.name small { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the piece map: one cell per slice of the torrent */
+.strip { display: grid; grid-template-columns: repeat(48, 1fr); gap: 1px; height: 18px; align-items: stretch; }
+.strip span { background: var(--cell-empty); border-radius: 1px; }
+.strip .l1 { background: color-mix(in srgb, var(--alive) 30%, var(--cell-empty)); }
+.strip .l2 { background: color-mix(in srgb, var(--alive) 55%, var(--cell-empty)); }
+.strip .l3 { background: color-mix(in srgb, var(--alive) 78%, var(--cell-empty)); }
+.strip .l4 { background: var(--alive); }
+.strip.final .l0 { background: color-mix(in srgb, var(--dead) 32%, var(--cell-empty)); }
+.strip .new { animation: land .35s ease-out; }
+@keyframes land { from { transform: scaleY(.3); } to { transform: none; } }
+.strip-cell { display: flex; flex-direction: column; gap: 3px; }
+.strip-cell small { font-size: 11.5px; color: var(--muted); }
+.strip-none { height: 18px; border: 1px dashed var(--line); border-radius: 3px; display: flex; align-items: center; padding: 0 8px; font-size: 11.5px; color: var(--faint); }
+
+.num { text-align: right; }
+.num.zero { color: var(--faint); }
+.size { text-align: right; color: var(--muted); }
+
+/* details */
+.details { grid-column: 1 / -1; padding: 4px 52px 18px 186px; display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.2fr); gap: 18px 32px; cursor: default; }
+.facts { display: grid; grid-template-columns: 96px 1fr; gap: 6px 14px; margin: 0; align-content: start; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.facts code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12px; }
+.dacts { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.trk { width: 100%; border-collapse: collapse; font-size: 12.5px; align-self: start; }
+.trk caption { text-align: left; font-weight: 600; padding-bottom: 6px; font-size: 13px; }
+.trk td { padding: 4px 0; border-top: 1px solid var(--line-2); vertical-align: top; }
+.trk td:first-child { color: var(--muted); max-width: 0; width: 64%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 12px; }
+.trk td:last-child { text-align: right; white-space: nowrap; }
+.trk .bad { color: var(--faint); }
+.empty-filter { padding: 36px 16px; text-align: center; color: var(--muted); }
+
+/* drag overlay */
+.overlay {
+  position: fixed; inset: 10px; border: 2px dashed var(--ink); border-radius: 16px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  display: none; place-items: center; z-index: 50; pointer-events: none;
+  font-size: 20px; font-weight: 650;
+}
+body.dragging .overlay { display: grid; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(12px);
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 9px; max-width: 560px;
+  opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 60;
+}
+.toast.show { opacity: 1; transform: translateX(-50%); }
+
+dialog {
+  border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--panel); color: var(--ink);
+  width: min(460px, 92vw); box-shadow: 0 24px 60px -20px rgba(0,0,0,.45);
+}
+dialog::backdrop { background: rgba(10,14,20,.35); }
+dialog form { padding: 20px 22px; display: grid; gap: 16px; }
+dialog h2 { margin: 0; font-size: 17px; }
+.opt { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; }
+.opt input[type=checkbox] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--ink); }
+.opt small { grid-column: 2; color: var(--muted); }
+.opt input[type=number] { width: 70px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); padding: 0 8px; }
+.dlg-acts { display: flex; justify-content: flex-end; gap: 8px; }
+.opt-block { display: grid; gap: 6px; }
+.opt-block small { color: var(--muted); }
+.opt-block select { height: 34px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); padding: 0 8px; }
+
+.offline { position: fixed; inset: 0; background: var(--bg); display: none; place-items: center; text-align: center; z-index: 80; color: var(--muted); }
+body.closed .offline { display: grid; }
+
+@media (max-width: 900px) {
+  .intake, body.has-rows .intake { grid-template-columns: 1fr; }
+  .details { padding-left: 44px; grid-template-columns: 1fr; }
+  .search { width: 140px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="8" fill="var(--logo-tile)"/>
+      <g fill="var(--alive)">
+        <rect x="6" y="6" width="5.5" height="5.5" rx="1.2"/><rect x="13.25" y="6" width="5.5" height="5.5" rx="1.2"/><rect x="20.5" y="6" width="5.5" height="5.5" rx="1.2"/>
+        <rect x="6" y="13.25" width="5.5" height="5.5" rx="1.2"/><rect x="13.25" y="13.25" width="5.5" height="5.5" rx="1.2"/>
+        <rect x="6" y="20.5" width="5.5" height="5.5" rx="1.2"/><rect x="20.5" y="20.5" width="5.5" height="5.5" rx="1.2"/>
+      </g>
+      <g fill="none" stroke="#8C9AAB" stroke-width="1.2">
+        <rect x="20.9" y="13.65" width="4.7" height="4.7" rx="1"/><rect x="13.65" y="20.9" width="4.7" height="4.7" rx="1"/>
+      </g>
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3V14a.5.5 0 0 1-.5.5h-7.5A.5.5 0 0 1 3.5 14V2a.5.5 0 0 1 .5-.5Z M9 1.5V5h3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.5 4a1 1 0 0 1 1-1H6l1.5 1.5h6a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
+      <h1>Torrent Checker</h1>
+      <span class="ver" id="ver"></span>
+    </div>
+    <label class="toggle" title="Only ask trackers. Much faster, but can't confirm the file really exists.">
+      <input type="checkbox" id="quick"> Quick check
+    </label>
+    <button class="btn quiet" id="settingsBtn"><svg><use href="#i-gear"/></svg>Settings</button>
+  </header>
+
+  <section class="intake" aria-label="Add torrents">
+    <div class="drop" id="drop">
+      <svg class="piece-art" viewBox="0 0 32 32" aria-hidden="true"><use href="#logo"/></svg>
+      <h2 id="dropTitle">Drop .torrent files or folders here</h2>
+      <p>Each torrent is checked against its trackers, the DHT and live peers to see whether the complete file actually exists.</p>
+      <div class="acts">
+        <button class="btn primary" id="addFiles"><svg><use href="#i-file"/></svg>Add files</button>
+        <button class="btn" id="addFolder"><svg><use href="#i-folder"/></svg>Add folder</button>
+      </div>
+      <input type="file" id="fileInput" multiple accept=".torrent,.txt" hidden>
+      <input type="file" id="folderInput" webkitdirectory hidden>
+    </div>
+    <div class="paste">
+      <label for="links">Magnet links or info hashes</label>
+      <textarea id="links" spellcheck="false" placeholder="Paste one per line"></textarea>
+      <div class="row">
+        <span class="hint">Ctrl+Enter to add</span>
+        <button class="btn" id="addLinks">Add links</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="legend" aria-label="What the verdicts mean">
+    <h2>What you'll see</h2>
+    <dl>
+      <div class="v-ALIVE"><dt><span class="dot"></span>Alive</dt><dd>The complete file exists right now. It will download.</dd></div>
+      <div class="v-PROBABLY"><dt><span class="dot"></span>Probably OK</dt><dd>Trackers list seeders, but none could be reached to confirm.</dd></div>
+      <div class="v-RISKY"><dt><span class="dot"></span>Risky</dt><dd>People are sharing it, but nobody seems to have all of it.</dd></div>
+      <div class="v-STUCK"><dt><span class="dot"></span>Stuck</dt><dd>Part of the file doesn't exist anywhere. The download will stall.</dd></div>
+      <div class="v-DEAD"><dt><span class="dot"></span>Dead</dt><dd>No seeders and no peers. It will sit in your client forever.</dd></div>
+    </dl>
+    <p>Private torrents are only checked on their own tracker, so your account stays safe. Nothing is downloaded except the file list of magnet links.</p>
+  </section>
+
+  <div class="bar2">
+    <nav class="filters" id="filters" aria-label="Show"></nav>
+    <div class="toolbar">
+      <div class="tools" id="tools">
+        <div class="status-text"><div class="meter" aria-hidden="true"><b id="meter"></b></div><span id="statusText"></span></div>
+        <input class="search" id="search" type="search" placeholder="Find by name or hash" aria-label="Find by name or hash">
+        <button class="btn" id="selAliveBtn">Select alive</button>
+        <button class="btn" id="pauseBtn">Pause</button>
+        <button class="btn" id="recheckBtn">Check again</button>
+        <button class="btn" id="exportBtn">Export CSV</button>
+        <button class="btn" id="removeShownBtn">Remove shown</button>
+        <button class="btn" id="resetBtn">Reset list</button>
+      </div>
+      <div class="selbar" id="selbar" hidden>
+        <span class="count" id="selCount"></span>
+        <button class="btn primary" id="sendBtn">Add to torrent app</button>
+        <button class="btn" id="selRecheck">Check again</button>
+        <button class="btn" id="selRemove">Remove from list</button>
+        <button class="btn quiet" id="selNone">Clear selection</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="listwrap" id="listwrap">
+    <div class="table" role="table" aria-label="Torrents">
+      <div class="thead" role="row">
+        <label class="pick" title="Select all shown"><input type="checkbox" id="pickAll" aria-label="Select all shown"></label>
+        <div class="cols" id="thead">
+          <button data-sort="verdict">Verdict</button>
+          <button data-sort="name">Name</button>
+          <button data-sort="avail">Pieces available</button>
+          <button data-sort="seeders" class="num">Seeders</button>
+          <button data-sort="leechers" class="num">Leechers</button>
+          <button data-sort="size" class="num">Size</button>
+        </div>
+        <span></span>
+      </div>
+      <div id="rows"></div>
+      <div class="empty-filter" id="emptyFilter" hidden></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" aria-hidden="true">Drop to check these torrents</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="offline"><div><p style="font-size:17px;color:var(--ink);font-weight:600;margin:0 0 4px">Torrent Checker has closed</p><p style="margin:0">Start it again to keep checking.</p></div></div>
+
+<dialog id="sendDlg">
+  <form method="dialog">
+    <h2 id="sendTitle">Some of these won't finish</h2>
+    <p class="dlg-msg" id="sendMsg"></p>
+    <div class="dlg-acts wrap">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn" value="all" id="sendAll">Add all</button>
+      <button class="btn primary" value="good" id="sendGood">Add only the good ones</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Settings</h2>
+    <div class="opt-block">
+      <label for="setPatience">Time to spend on each torrent</label>
+      <select id="setPatience">
+        <option value="normal">Normal: up to about 1 minute</option>
+        <option value="thorough">Thorough: up to about 2 minutes (recommended)</option>
+        <option value="max">Maximum: up to about 4 minutes</option>
+      </select>
+      <small>Busy or slow peers often answer on a second or third try, so more time gives a surer answer. Torrents that are clearly alive finish in seconds either way.</small>
+    </div>
+    <label class="opt"><input type="checkbox" id="setDht"><span>Search the DHT for peers</span>
+      <small>Finds peers that trackers don't know about. Turn off if your network blocks it.</small></label>
+    <label class="opt"><input type="checkbox" id="setExtra"><span>Ask popular public trackers too</span>
+      <small>Gives a fuller picture of public torrents. Private torrents only ever use their own tracker.</small></label>
+    <label class="opt"><input type="number" id="setWorkers" min="1" max="16"><span>Torrents checked at the same time</span>
+      <small>Higher is faster for big lists but uses more connections.</small></label>
+    <div class="dlg-acts">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" value="save" id="saveSettings">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const TOKEN = "{{TOKEN}}";
+const $ = (s) => document.querySelector(s);
+
+const V = {
+  ALIVE:    { label: "Alive",       rank: 6 },
+  PROBABLY: { label: "Probably OK", rank: 5 },
+  UNKNOWN:  { label: "Unknown",     rank: 3 },
+  RISKY:    { label: "Risky",       rank: 2 },
+  STUCK:    { label: "Stuck",       rank: 1 },
+  DEAD:     { label: "Dead",        rank: 0 },
+  ERROR:    { label: "Error",       rank: -1 },
+};
+const FILTERS = [
+  ["all", "All"], ["ALIVE", "Alive"], ["PROBABLY", "Probably OK"], ["RISKY", "Risky"], ["STUCK", "Stuck"],
+  ["DEAD", "Dead"], ["UNKNOWN", "Unknown"], ["ERROR", "Error"], ["pending", "Not checked yet"],
+];
+const EMPTY_TEXT = {
+  ALIVE: "No torrents here are confirmed alive yet.", PROBABLY: "Nothing in this group.", RISKY: "No risky torrents.",
+  STUCK: "No torrents that would get stuck.", DEAD: "No dead torrents in this list.", UNKNOWN: "Every torrent got an answer.",
+  ERROR: "No unreadable files.", pending: "Everything has been checked.", all: "No torrents match your search.",
+};
+
+let version = 0, paused = false, settings = { quick: false, dht: true, extra: true, workers: 4 }, running = 0;
+const rows = new Map();   // id -> row
+let order = [];           // ids, in the order they were added
+let filter = "all", sortKey = "added", sortDir = 1, query = "";
+const open = new Set();
+const selected = new Set();
+let lastPicked = null;
+const els = new Map();    // id -> { el, sig }
+
+// ---------- server ----------
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "X-Token": TOKEN, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function poll() {
+  let fails = 0;
+  for (;;) {
+    try {
+      const s = await api("/api/state?v=" + version);
+      fails = 0;
+      const ids = new Set(s.ids);
+      for (const id of [...rows.keys()]) if (!ids.has(id)) { rows.delete(id); open.delete(id); selected.delete(id); }
+      for (const r of s.rows) rows.set(r.id, r);
+      order = s.ids;
+      version = s.version; paused = s.paused; settings = s.settings; running = s.running;
+      $("#ver").textContent = "v" + s.appVersion;
+      render();
+    } catch (e) {
+      if (++fails >= 3) { document.body.classList.add("closed"); }
+      await new Promise((res) => setTimeout(res, 1500));
+    }
+  }
+}
+
+// ---------- helpers ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (n) => (n < 0 || n === undefined ? "–" : n.toLocaleString());
+function size(b) {
+  if (b === undefined || b < 0) return "–";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0, f = b;
+  while (f >= 1024 && i < u.length - 1) { f /= 1024; i++; }
+  return (i ? f.toFixed(f < 10 ? 2 : 1) : f) + " " + u[i];
+}
+const plural = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+function cat(r) { return r.status === "done" ? r.verdict : "pending"; }
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3600);
+}
+
+// ---------- rendering ----------
+function stripHTML(r, prev) {
+  const pm = r.pieces;
+  if (pm) {
+    const old = prev && prev.length === pm.length ? prev : "";
+    const cells = [...pm].map((c, i) => `<span class="l${c}${old && c > old[i] ? " new" : ""}"></span>`).join("");
+    const cols = pm.length;
+    const final = r.status === "done";
+    const label = final && r.avail >= 0 ? `${r.avail.toFixed(r.avail % 1 ? 1 : 0)}% of pieces found` :
+                  r.status === "checking" ? (r.ptotal ? `Testing peers ${r.pdone || 0} of ${r.ptotal}` : "Looking for more peers") : "";
+    return `<div class="strip-cell"><div class="strip ${final ? "final" : "live"}" style="grid-template-columns:repeat(${cols},1fr)"
+      role="img" aria-label="${esc(label)}">${cells}</div><small>${esc(label)}</small></div>`;
+  }
+  let why = "";
+  if (r.status === "queued") why = "Waiting";
+  else if (r.status === "checking") why = r.ptotal ? `Testing peers ${r.pdone || 0} of ${r.ptotal}` : "Looking for peers";
+  else if (r.verdict === "ERROR") why = "Couldn't read";
+  else if (r.private) why = "Private: tracker only";
+  else if (r.quick) why = "Quick check: not tested";
+  else if (r.probed && r.reachable > 0) why = "Peers didn't share pieces";
+  else if (r.probed) why = "No peer answered";
+  else why = "No peers to test";
+  return `<div class="strip-none">${esc(why)}</div>`;
+}
+
+function verdictHTML(r) {
+  if (r.status === "queued") return `<span class="verdict"><span class="dot"></span>Waiting</span>`;
+  if (r.status === "checking") return `<span class="verdict"><span class="spin" aria-hidden="true"></span>Checking</span>`;
+  return `<span class="verdict"><span class="dot"></span>${esc(V[r.verdict]?.label ?? r.verdict)}</span>`;
+}
+
+function sub(r) {
+  if (r.status === "queued") return paused ? "Paused" : "Waiting to be checked";
+  if (r.status === "checking") return r.stage || "Checking";
+  const t = r.reason || "";
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+function detailsHTML(r) {
+  if (r.verdict === "ERROR") {
+    return `<div class="details"><dl class="facts"><dt>Problem</dt><dd>${esc(r.reason)}</dd><dt>Item</dt><dd>${esc(r.source)}</dd></dl></div>`;
+  }
+  const f = [];
+  const files = r.size >= 0 ? `${size(r.size)}${r.files > 1 ? " in " + plural(r.files, "file", "files") : ""}` : "Unknown until a peer shares the file list";
+  f.push(["Contents", esc(files) + (r.metaFetched ? ` <span style="color:var(--muted)">(read from peers)</span>` : "")]);
+  if (r.status === "done") {
+    if (r.trackersAll === 0) f.push(["Trackers", "None to ask"]);
+    else if (r.trackersOk === 0) f.push(["Trackers", `None of ${r.trackersAll} answered`]);
+    else f.push(["Trackers", `${r.trackersOk} of ${r.trackersAll} answered: ${num(r.seeders)} seeders, ${num(r.leechers)} leechers, ${num(r.completed)} completed downloads`]);
+    if (r.dht >= 0) f.push(["DHT", plural(r.dht, "peer found", "peers found")]);
+    else if (r.dhtNote) f.push(["DHT", esc(r.dhtNote)]);
+    else if (r.private) f.push(["DHT", "Not used for private torrents"]);
+    if (r.probed) {
+      let s = `${r.reachable} of ${r.tried} peers answered`;
+      if (r.avail >= 0) s += `, ${plural(r.seeds, "has", "have")} the complete file, ${r.avail}% of pieces exist`;
+      else if (r.seeds > 0) s += `, ${plural(r.seeds, "has", "have")} the complete file`;
+      f.push(["Peer test", s]);
+    }
+    if (r.seconds) f.push(["Checked in", `${Math.round(r.seconds)} seconds`]);
+  }
+  f.push(["Added from", esc(r.source)]);
+  f.push(["Info hash", `<code>${esc(r.hash)}</code>`]);
+  const facts = f.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  let trk = "";
+  if (r.trackers && r.trackers.length) {
+    const sorted = [...r.trackers].sort((a, b) => (b.ok - a.ok) || (b.seeders - a.seeders));
+    trk = `<table class="trk"><caption>Trackers</caption>${sorted.map((t) => `<tr><td title="${esc(t.url)}">${esc(t.url)}</td>
+      <td class="${t.ok ? "" : "bad"}">${t.ok ? `${num(t.seeders)} seeders, ${num(t.leechers)} leechers` : esc(t.err || "no answer")}</td></tr>`).join("")}</table>`;
+  }
+  const canRecheck = r.status === "done";
+  return `<div class="details"><dl class="facts">${facts}</dl>${trk}
+    <div class="dacts">
+      <button class="btn primary" data-act="send">${r.sent ? "Add to torrent app again" : "Add to torrent app"}</button>
+      <button class="btn" data-act="copyMagnet">Copy magnet link</button>
+      <button class="btn" data-act="copyHash">Copy info hash</button>
+      ${canRecheck ? `<button class="btn" data-act="recheck">Check again</button>` : ""}
+      <button class="btn quiet" data-act="remove">Remove from list</button>
+    </div></div>`;
+}
+
+function rowHTML(r, prev) {
+  const isOpen = open.has(r.id);
+  const seedZero = r.seeders === 0 ? " zero" : "";
+  const pick = `<label class="pick"><input type="checkbox" data-act="pick" ${selected.has(r.id) ? "checked" : ""} aria-label="Select ${esc(r.name)}"></label>`;
+  return `${pick}<button class="main cols" aria-expanded="${isOpen}">
+      ${verdictHTML(r)}
+      <span class="name"><span class="nm"><b title="${esc(r.name)}">${esc(r.name)}</b>${r.sent ? `<span class="sent">In your app</span>` : ""}</span><small>${esc(sub(r))}</small></span>
+      ${stripHTML(r, prev)}
+      <span class="num${seedZero}">${r.status === "done" ? num(r.seeders) : "–"}</span>
+      <span class="num">${r.status === "done" ? num(r.leechers) : "–"}</span>
+      <span class="size">${size(r.size)}</span>
+    </button>
+    <button class="x" data-act="remove" title="Remove from list" aria-label="Remove ${esc(r.name)} from list"><svg width="14" height="14"><use href="#i-x"/></svg></button>
+    ${isOpen ? detailsHTML(r) : ""}`;
+}
+
+function sortVal(r) {
+  switch (sortKey) {
+    case "verdict": return r.status === "done" ? V[r.verdict]?.rank ?? 9 : (r.status === "checking" ? 10 : 11);
+    case "name": return r.name.toLowerCase();
+    case "avail": return r.avail ?? -1;
+    case "seeders": return r.seeders ?? -1;
+    case "leechers": return r.leechers ?? -1;
+    case "size": return r.size ?? -1;
+  }
+  return 0;
+}
+
+function visible() {
+  const q = query.trim().toLowerCase();
+  let list = order.map((id) => rows.get(id)).filter(Boolean);
+  if (filter !== "all") list = list.filter((r) => cat(r) === filter);
+  if (q) list = list.filter((r) => r.name.toLowerCase().includes(q) || (r.hash || "").includes(q));
+  if (sortKey !== "added") {
+    list.sort((a, b) => {
+      const x = sortVal(a), y = sortVal(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * sortDir || a.id - b.id;
+    });
+  }
+  return list;
+}
+
+function render() {
+  const all = order.map((id) => rows.get(id)).filter(Boolean);
+  document.body.classList.toggle("has-rows", all.length > 0);
+  $("#dropTitle").textContent = all.length ? "Drop more torrents anywhere" : "Drop .torrent files or folders here";
+  $("#links").placeholder = all.length ? "Paste magnet links or info hashes" : "Paste one per line";
+
+  // filters double as the summary
+  const counts = { all: all.length, pending: 0 };
+  for (const r of all) counts[cat(r)] = (counts[cat(r)] || 0) + 1;
+  const fwrap = $("#filters");
+  if (!fwrap.childElementCount) {
+    fwrap.innerHTML = FILTERS.map(([k, label]) => `<button class="filter" data-f="${k}" aria-pressed="false">${k !== "all" && k !== "pending" ? "<i></i>" : ""}${label}<span class="n"></span></button>`).join("");
+  }
+  for (const b of fwrap.children) {
+    const k = b.dataset.f, n = counts[k] || 0;
+    b.querySelector(".n").textContent = n;
+    b.classList.toggle("zero", n === 0 && k !== "all");
+    b.setAttribute("aria-pressed", String(k === filter));
+    b.hidden = k === "pending" && n === 0 && filter !== "pending";
+  }
+
+  // progress
+  const done = all.filter((r) => r.status === "done").length;
+  $("#meter").style.width = all.length ? (100 * done / all.length) + "%" : "0";
+  let st;
+  if (!all.length) st = "";
+  else if (done === all.length) st = `All ${plural(all.length, "torrent", "torrents")} checked`;
+  else if (paused) st = `Paused: ${done} of ${all.length} checked`;
+  else st = `${done} of ${all.length} checked, ${running} in progress`;
+  $("#statusText").textContent = st;
+  $("#statusText").title = settings.quick ? "Quick check: trackers only" :
+    `Each torrent gets up to about ${{ normal: "1 minute", thorough: "2 minutes", max: "4 minutes" }[settings.patience] || "2 minutes"}. You can change this in Settings.`;
+  $("#pauseBtn").textContent = paused ? "Resume" : "Pause";
+  $("#pauseBtn").disabled = !paused && done === all.length;
+  if (document.activeElement !== $("#quick")) $("#quick").checked = settings.quick;
+
+  const list = visible();
+  $("#recheckBtn").disabled = !list.some((r) => r.status === "done" && r.verdict !== "ERROR");
+  const filtered = filter !== "all" || query;
+  $("#removeShownBtn").hidden = !filtered || list.length === 0;
+  $("#removeShownBtn").textContent = `Remove ${list.length} shown`;
+  $("#exportBtn").disabled = all.length === 0;
+  const aliveIds = all.filter((r) => r.status === "done" && r.verdict === "ALIVE").map((r) => r.id);
+  $("#selAliveBtn").hidden = aliveIds.length === 0;
+  $("#selAliveBtn").textContent = `Select ${aliveIds.length} alive`;
+
+  // selection
+  for (const id of [...selected]) if (!rows.has(id)) selected.delete(id);
+  const nSel = selected.size;
+  $("#tools").hidden = nSel > 0;
+  $("#selbar").hidden = nSel === 0;
+  if (nSel) {
+    const sendable = [...selected].filter((id) => rows.get(id)?.canSend).length;
+    $("#selCount").textContent = `${plural(nSel, "torrent", "torrents")} selected`;
+    $("#sendBtn").textContent = sendable === nSel ? "Add to torrent app" : `Add ${sendable} to torrent app`;
+    $("#sendBtn").disabled = sendable === 0;
+  }
+  const visSel = list.filter((r) => selected.has(r.id)).length;
+  const pa = $("#pickAll");
+  pa.checked = list.length > 0 && visSel === list.length;
+  pa.indeterminate = visSel > 0 && visSel < list.length;
+  for (const b of $("#thead").children) {
+    const on = b.dataset.sort === sortKey;
+    b.classList.toggle("on", on);
+    b.innerHTML = b.textContent.replace(/[▲▼]/g, "").trim() + (on ? ` <span class="arr">${sortDir > 0 ? "▲" : "▼"}</span>` : "");
+  }
+
+  // rows: update only what changed, keep DOM order in sync
+  const box = $("#rows");
+  const seen = new Set();
+  let prev = null;
+  for (const r of list) {
+    seen.add(r.id);
+    const sig = r.ver + ":" + open.has(r.id) + ":" + paused + ":" + selected.has(r.id);
+    let rec = els.get(r.id);
+    if (!rec) {
+      const el = document.createElement("div");
+      el.dataset.id = r.id;
+      rec = { el, sig: "" };
+      els.set(r.id, rec);
+    }
+    if (rec.sig !== sig) {
+      rec.el.className = `row v-${r.status === "done" ? r.verdict : r.status}${open.has(r.id) ? " open" : ""}${selected.has(r.id) ? " sel" : ""}`;
+      rec.el.setAttribute("role", "row");
+      rec.el.innerHTML = rowHTML(r, rec.pm);
+      rec.sig = sig;
+      rec.pm = r.pieces || "";
+    }
+    const want = prev ? prev.nextSibling : box.firstChild;
+    if (want !== rec.el) box.insertBefore(rec.el, want);
+    prev = rec.el;
+  }
+  for (const [id, rec] of els) {
+    if (!seen.has(id)) { rec.el.remove(); if (!rows.has(id)) els.delete(id); }
+  }
+  const ef = $("#emptyFilter");
+  ef.hidden = list.length > 0 || all.length === 0;
+  ef.textContent = query ? "No torrents match your search." : (EMPTY_TEXT[filter] || "");
+}
+
+// ---------- adding torrents ----------
+function b64(buf) {
+  const bytes = new Uint8Array(buf); let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const wanted = (name) => /\.(torrent|txt|magnet)$/i.test(name);
+
+async function sendItems(items) {
+  if (!items.length) return;
+  let added = 0, dupes = 0, bad = 0, msg = "";
+  for (let i = 0; i < items.length; i += 150) {
+    const res = await api("/api/add", { items: items.slice(i, i + 150) });
+    added += res.added; dupes += res.dupes; bad += res.bad; msg = res.message;
+  }
+  if (items.length > 150) {
+    const parts = [];
+    if (added) parts.push(`Added ${plural(added, "torrent", "torrents")}.`);
+    if (dupes) parts.push(`${plural(dupes, "was", "were")} already in the list.`);
+    if (bad) parts.push(`${plural(bad, "item", "items")} couldn't be read.`);
+    msg = parts.join(" ") || msg;
+  }
+  toast(msg);
+}
+
+async function addFiles(files) {
+  files = [...files].filter((f) => wanted(f.name));
+  if (!files.length) { toast("No .torrent or .txt files there."); return; }
+  if (files.length > 5000) { toast("That's more than 5,000 files. Add them in smaller batches."); return; }
+  const items = [];
+  for (const f of files) {
+    if (f.size > 64 * 1024 * 1024) continue;
+    items.push({ type: "file", name: f.name, data: b64(await f.arrayBuffer()) });
+  }
+  await sendItems(items);
+}
+
+function addText(text) {
+  if (!text.trim()) return Promise.resolve();
+  return sendItems([{ type: "text", text }]);
+}
+
+async function readEntry(entry, out) {
+  if (out.length > 5000) return;
+  if (entry.isFile) {
+    if (wanted(entry.name)) out.push(await new Promise((res, rej) => entry.file(res, rej)));
+    return;
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+      if (!batch.length) break;
+      for (const e of batch) await readEntry(e, out);
+    }
+  }
+}
+
+async function handleDrop(dt) {
+  const entries = [...(dt.items || [])].filter((i) => i.kind === "file").map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) {
+    const files = [];
+    for (const e of entries) await readEntry(e, files);
+    if (files.length) return addFiles(files);
+    toast("No .torrent or .txt files there.");
+    return;
+  }
+  if (dt.files && dt.files.length) return addFiles(dt.files);
+  const text = dt.getData("text/uri-list") || dt.getData("text/plain");
+  if (text) return addText(text);
+}
+
+// ---------- events ----------
+$("#addFiles").onclick = () => $("#fileInput").click();
+$("#addFolder").onclick = () => $("#folderInput").click();
+$("#fileInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+$("#folderInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+$("#addLinks").onclick = async () => {
+  const ta = $("#links");
+  if (!ta.value.trim()) { ta.focus(); return; }
+  await addText(ta.value); ta.value = "";
+};
+$("#links").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || document.body.classList.contains("has-rows"))) { e.preventDefault(); $("#addLinks").click(); }
+});
+
+let dragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].some((t) => t === "Files" || t === "text/uri-list" || t === "text/plain");
+window.addEventListener("dragenter", (e) => { if (hasFiles(e)) { dragDepth++; document.body.classList.add("dragging"); e.preventDefault(); } });
+window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  handleDrop(e.dataTransfer).catch((err) => toast("Couldn't add those: " + err.message));
+});
+document.addEventListener("paste", (e) => {
+  const t = e.target;
+  if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT")) return;
+  if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); return; }
+  const text = e.clipboardData.getData("text");
+  if (/magnet:\?|\b[0-9a-f]{40}\b/i.test(text)) { e.preventDefault(); addText(text); }
+});
+
+$("#filters").addEventListener("click", (e) => {
+  const b = e.target.closest(".filter"); if (!b) return;
+  filter = b.dataset.f; render();
+});
+$("#thead").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const k = b.dataset.sort;
+  if (sortKey === k) {
+    if (sortDir === (k === "name" ? -1 : 1)) { sortKey = "added"; sortDir = 1; } else sortDir = -sortDir;
+  } else { sortKey = k; sortDir = k === "name" ? 1 : (k === "verdict" ? 1 : -1); }
+  render();
+});
+$("#search").addEventListener("input", (e) => { query = e.target.value; render(); });
+
+$("#rows").addEventListener("click", async (e) => {
+  const rowEl = e.target.closest(".row"); if (!rowEl) return;
+  const id = Number(rowEl.dataset.id), r = rows.get(id);
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "pick") {
+    const on = e.target.checked;
+    const ids = [id];
+    if (e.shiftKey && lastPicked !== null) { // select a range
+      const vis = visible().map((x) => x.id);
+      const a = vis.indexOf(lastPicked), b = vis.indexOf(id);
+      if (a >= 0 && b >= 0) ids.push(...vis.slice(Math.min(a, b), Math.max(a, b) + 1));
+    }
+    for (const x of ids) on ? selected.add(x) : selected.delete(x);
+    lastPicked = id;
+    render();
+    return;
+  }
+  if (e.target.closest(".pick")) return;
+  if (act === "send") { sendToApp([id]); return; }
+  if (act === "remove") { await api("/api/action", { action: "remove", ids: [id] }); return; }
+  if (act === "recheck") { await api("/api/action", { action: "recheck", ids: [id] }); return; }
+  if (act === "copyMagnet" || act === "copyHash") {
+    try { await navigator.clipboard.writeText(act === "copyMagnet" ? r.magnet : r.hash); toast(act === "copyMagnet" ? "Magnet link copied." : "Info hash copied."); }
+    catch { toast("Couldn't copy to the clipboard."); }
+    return;
+  }
+  if (e.target.closest(".main")) { open.has(id) ? open.delete(id) : open.add(id); render(); }
+});
+
+$("#pauseBtn").onclick = () => api("/api/action", { action: paused ? "resume" : "pause" });
+$("#recheckBtn").onclick = () => {
+  const ids = visible().filter((r) => r.status === "done" && r.verdict !== "ERROR").map((r) => r.id);
+  api("/api/action", { action: "recheck", ids });
+  toast(`Checking ${plural(ids.length, "torrent", "torrents")} again.`);
+};
+$("#removeShownBtn").onclick = () => {
+  const ids = visible().map((r) => r.id);
+  if (!confirm(`Remove the ${ids.length} torrents shown from the list?\n\nYour .torrent files are not deleted.`)) return;
+  api("/api/action", { action: "remove", ids });
+};
+$("#resetBtn").onclick = async () => {
+  if (!confirm("Reset the list?\n\nAll torrents and results are removed and any checks in progress stop. Your .torrent files are not deleted.")) return;
+  selected.clear(); open.clear(); lastPicked = null;
+  filter = "all"; query = ""; sortKey = "added"; sortDir = 1;
+  $("#search").value = "";
+  await api("/api/action", { action: "reset" });
+  $("#listwrap").scrollTop = 0;
+  toast("List reset.");
+};
+
+// ---------- selection & sending to the torrent app ----------
+$("#pickAll").onchange = (e) => {
+  for (const r of visible()) e.target.checked ? selected.add(r.id) : selected.delete(r.id);
+  render();
+};
+$("#selAliveBtn").onclick = () => {
+  for (const r of rows.values()) if (r.status === "done" && r.verdict === "ALIVE") selected.add(r.id);
+  render();
+};
+$("#selNone").onclick = () => { selected.clear(); render(); };
+$("#selRecheck").onclick = () => {
+  const ids = [...selected].filter((id) => rows.get(id)?.status === "done" && rows.get(id)?.verdict !== "ERROR");
+  api("/api/action", { action: "recheck", ids });
+  toast(`Checking ${plural(ids.length, "torrent", "torrents")} again.`);
+};
+$("#selRemove").onclick = () => {
+  const ids = [...selected];
+  if (!confirm(`Remove ${plural(ids.length, "torrent", "torrents")} from the list?\n\nYour .torrent files are not deleted.`)) return;
+  selected.clear();
+  api("/api/action", { action: "remove", ids });
+};
+$("#sendBtn").onclick = () => sendToApp([...selected]);
+
+const WONT = { DEAD: "dead", STUCK: "stuck", RISKY: "risky", UNKNOWN: "unknown" };
+async function sendToApp(ids) {
+  let list = ids.map((id) => rows.get(id)).filter((r) => r && r.canSend);
+  if (!list.length) return;
+  const bad = list.filter((r) => r.status === "done" && WONT[r.verdict]);
+  if (bad.length) {
+    const kinds = {};
+    for (const r of bad) kinds[WONT[r.verdict]] = (kinds[WONT[r.verdict]] || 0) + 1;
+    const parts = Object.entries(kinds).map(([k, n]) => `${n} ${n === 1 ? "is" : "are"} ${k}`);
+    const what = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+    const good = list.length - bad.length;
+    if (list.length === 1) {
+      $("#sendTitle").textContent = "This one probably won't finish";
+      $("#sendMsg").textContent = `It was checked as ${WONT[bad[0].verdict]}. Add it to your torrent app anyway?`;
+    } else {
+      $("#sendTitle").textContent = "Some of these probably won't finish";
+      $("#sendMsg").textContent = `Of the ${list.length} selected torrents, ${what}.`;
+    }
+    $("#sendGood").hidden = good === 0;
+    $("#sendGood").textContent = `Add only the ${plural(good, "good one", "good ones")}`;
+    $("#sendAll").textContent = list.length === 1 ? "Add anyway" : `Add all ${list.length}`;
+    const dlg = $("#sendDlg");
+    dlg.returnValue = "";
+    dlg.showModal();
+    const choice = await new Promise((res) => dlg.addEventListener("close", () => res(dlg.returnValue), { once: true }));
+    if (choice === "good") list = list.filter((r) => !bad.includes(r));
+    else if (choice !== "all") return;
+  }
+  toast(`Sending ${plural(list.length, "torrent", "torrents")} to your torrent app...`);
+  try {
+    const res = await api("/api/action", { action: "send", ids: list.map((r) => r.id) });
+    toast(res.message);
+    if (res.sent) selected.clear();
+    render();
+  } catch (e) {
+    toast("Couldn't send them: " + e.message);
+  }
+}
+$("#exportBtn").onclick = async () => {
+  const r = await fetch("/api/report.csv", { headers: { "X-Token": TOKEN } });
+  const blob = await r.blob();
+  const a = document.createElement("a");
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  a.href = URL.createObjectURL(blob);
+  a.download = `TorrentCheck_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast("Report saved to your Downloads folder.");
+};
+$("#quick").onchange = (e) => api("/api/settings", { ...settings, quick: e.target.checked });
+$("#settingsBtn").onclick = () => {
+  $("#setDht").checked = settings.dht; $("#setExtra").checked = settings.extra; $("#setWorkers").value = settings.workers;
+  $("#setPatience").value = settings.patience || "thorough";
+  $("#settings").showModal();
+};
+$("#settings").addEventListener("close", () => {
+  if ($("#settings").returnValue !== "save") return;
+  api("/api/settings", { ...settings, patience: $("#setPatience").value, dht: $("#setDht").checked, extra: $("#setExtra").checked, workers: Math.max(1, Math.min(16, Number($("#setWorkers").value) || 4)) });
+  toast("Settings saved. They apply to the next torrents checked.");
+});
+document.addEventListener("keydown", (e) => {
+  const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) && document.activeElement.type !== "checkbox";
+  if (!typing && e.ctrlKey && e.key.toLowerCase() === "a" && document.body.classList.contains("has-rows")) {
+    e.preventDefault(); for (const r of visible()) selected.add(r.id); render();
+  }
+  if (e.key === "Escape" && selected.size && !document.querySelector("dialog[open]")) { selected.clear(); render(); }
+  if (e.ctrlKey && e.key.toLowerCase() === "o") { e.preventDefault(); $("#fileInput").click(); }
+  if (e.ctrlKey && e.key.toLowerCase() === "f" && document.body.classList.contains("has-rows")) { e.preventDefault(); $("#search").focus(); }
+});
+
+render();
+poll();
+</script>
+</body>
+</html>
